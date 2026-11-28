@@ -1583,7 +1583,8 @@ body.is-search-open {
 }
 
 .writer-auth-msg.is-error,
-.writer-publish-msg.is-error {
+.writer-publish-msg.is-error,
+.writer-hint.is-error {
   background: #fef2f2;
   color: #b91c1c;
   border-color: #fecaca;

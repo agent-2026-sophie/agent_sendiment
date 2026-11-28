@@ -81,7 +81,8 @@ sitemap: false
           <select data-field-category>
             <option value="llm">LLM</option>
             <option value="agent">Agent</option>
-            <option value="evals">Evaluation</option>
+            <option value="evals">Eval</option>
+            <option value="private">Private（私有，需秘钥解锁查看）</option>
           </select>
         </label>
         <label class="writer-field">
@@ -156,6 +157,8 @@ sitemap: false
           </li>
         {% endfor %}
       </ul>
+      <p class="writer-hint" data-private-list-hint hidden></p>
+      <ul class="writer-post-list" data-private-list hidden></ul>
       <p class="writer-manage-msg" data-manage-msg hidden></p>
     </div>
   </section>
@@ -245,6 +248,7 @@ sitemap: false
   function enterEditor() {
     authSection.hidden = true;
     editorSection.hidden = false;
+    loadPrivatePostList();
   }
 
   // Setup
@@ -304,8 +308,10 @@ sitemap: false
   });
 
   // ---------- Editor logic ----------
-  const categoryMap = { llm: 'LLM', agent: 'Agent', evals: 'Evaluation' };
-  const categoryToKey = { 'LLM': 'llm', 'Agent': 'agent', 'Evaluation': 'evals' };
+  const categoryMap = { llm: 'LLM', agent: 'Agent', evals: 'Eval', private: 'Private' };
+  const categoryToKey = {
+    'LLM': 'llm', 'Agent': 'agent', 'Evaluation': 'evals', 'Eval': 'evals', 'Private': 'private'
+  };
   const fieldCategory = $('[data-field-category]');
   const fieldDate = $('[data-field-date]');
   const fieldTitle = $('[data-field-title]');
@@ -324,8 +330,16 @@ sitemap: false
   // editing state: null = create mode; otherwise { path, sha }
   let editing = null;
 
-  // default date = today
-  fieldDate.value = new Date().toISOString().slice(0, 10);
+  // 默认日期 = 本地时区当天（toISOString 按 UTC 取日期，在 0-8 点会差一天）
+  function todayLocal() {
+    const t = new Date();
+    return t.getFullYear() + '-' +
+      String(t.getMonth() + 1).padStart(2, '0') + '-' +
+      String(t.getDate()).padStart(2, '0');
+  }
+  let dateTouched = false; // 用户是否手动改过日期
+  fieldDate.addEventListener('input', function () { dateTouched = true; });
+  fieldDate.value = todayLocal();
 
   function normalizeSlug(raw) {
     return raw
@@ -506,81 +520,184 @@ sitemap: false
     fieldContent.value = body.replace(/^\n+/, '');
   }
 
-  page.querySelectorAll('[data-edit-post]').forEach((btn) => {
-    btn.addEventListener('click', async function () {
-      if (!activeToken) return showManageMsg('请先解锁。', true);
-      const item = btn.closest('.writer-post-item');
-      const path = item.dataset.postPath;
-      const category = item.dataset.postCategory;
-      btn.disabled = true;
-      btn.textContent = '载入中…';
-      try {
-        const res = await fetch(contentsUrl(path) + '?ref=' + BRANCH, { headers: apiHeaders() });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          showManageMsg('载入失败（' + res.status + '）：' + (err.message || '未知错误'), true);
-          return;
-        }
-        const data = await res.json();
-        const text = b64ToUtf8(data.content);
-        loadIntoForm(path, category, text);
-        setEditingMode(path, data.sha);
-        publishMsg.hidden = true;
-        switchToCompose();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } catch (e) {
-        showManageMsg('网络错误：' + e.message, true);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = '编辑';
+  async function handleEditClick(btn) {
+    if (!activeToken) return showManageMsg('请先解锁。', true);
+    const item = btn.closest('.writer-post-item');
+    const path = item.dataset.postPath;
+    const category = item.dataset.postCategory;
+    btn.disabled = true;
+    btn.textContent = '载入中…';
+    try {
+      const res = await fetch(contentsUrl(path) + '?ref=' + BRANCH, { headers: apiHeaders() });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showManageMsg('载入失败（' + res.status + '）：' + (err.message || '未知错误'), true);
+        return;
       }
+      const data = await res.json();
+      const text = b64ToUtf8(data.content);
+      loadIntoForm(path, category, text);
+      setEditingMode(path, data.sha);
+      publishMsg.hidden = true;
+      switchToCompose();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (e) {
+      showManageMsg('网络错误：' + e.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '编辑';
+    }
+  }
+
+  async function handleDeleteClick(btn) {
+    if (!activeToken) return showManageMsg('请先解锁。', true);
+    const item = btn.closest('.writer-post-item');
+    const path = item.dataset.postPath;
+    const title = item.querySelector('.writer-post-title').textContent;
+    if (!confirm('确定删除文章「' + title + '」吗？\n' + path + '\n此操作会触发重新部署，且不可在网页端撤销。')) return;
+    btn.disabled = true;
+    btn.textContent = '删除中…';
+    try {
+      // 先取 sha
+      const getRes = await fetch(contentsUrl(path) + '?ref=' + BRANCH, { headers: apiHeaders() });
+      if (!getRes.ok) {
+        const err = await getRes.json().catch(() => ({}));
+        showManageMsg('删除失败，无法获取文件（' + getRes.status + '）：' + (err.message || ''), true);
+        return;
+      }
+      const fileData = await getRes.json();
+      const delRes = await fetch(contentsUrl(path), {
+        method: 'DELETE',
+        headers: apiHeaders(),
+        body: JSON.stringify({
+          message: 'delete post: ' + title,
+          sha: fileData.sha,
+          branch: BRANCH
+        })
+      });
+      if (delRes.ok) {
+        item.classList.add('is-removed');
+        const actions = item.querySelector('.writer-post-actions');
+        if (actions) actions.innerHTML = '<span class="writer-removed-tag">已删除</span>';
+        showManageMsg('已删除「' + title + '」，约 1-2 分钟后线上生效。');
+      } else {
+        const err = await delRes.json().catch(() => ({}));
+        showManageMsg('删除失败（' + delRes.status + '）：' + (err.message || '未知错误'), true);
+      }
+    } catch (e) {
+      showManageMsg('网络错误：' + e.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '删除';
+    }
+  }
+
+  // 公开列表为静态渲染、私有列表为动态加载，统一用事件委托绑定编辑/删除
+  page.querySelectorAll('.writer-post-list').forEach((list) => {
+    list.addEventListener('click', function (e) {
+      const editBtn = e.target.closest('[data-edit-post]');
+      if (editBtn && list.contains(editBtn)) { handleEditClick(editBtn); return; }
+      const delBtn = e.target.closest('[data-delete-post]');
+      if (delBtn && list.contains(delBtn)) handleDeleteClick(delBtn);
     });
   });
 
-  page.querySelectorAll('[data-delete-post]').forEach((btn) => {
-    btn.addEventListener('click', async function () {
-      if (!activeToken) return showManageMsg('请先解锁。', true);
-      const item = btn.closest('.writer-post-item');
-      const path = item.dataset.postPath;
-      const title = item.querySelector('.writer-post-title').textContent;
-      if (!confirm('确定删除文章「' + title + '」吗？\n' + path + '\n此操作会触发重新部署，且不可在网页端撤销。')) return;
-      btn.disabled = true;
-      btn.textContent = '删除中…';
-      try {
-        // 先取 sha
-        const getRes = await fetch(contentsUrl(path) + '?ref=' + BRANCH, { headers: apiHeaders() });
-        if (!getRes.ok) {
-          const err = await getRes.json().catch(() => ({}));
-          showManageMsg('删除失败，无法获取文件（' + getRes.status + '）：' + (err.message || ''), true);
-          return;
-        }
-        const fileData = await getRes.json();
-        const delRes = await fetch(contentsUrl(path), {
-          method: 'DELETE',
-          headers: apiHeaders(),
-          body: JSON.stringify({
-            message: 'delete post: ' + title,
-            sha: fileData.sha,
-            branch: BRANCH
-          })
-        });
-        if (delRes.ok) {
-          item.classList.add('is-removed');
-          const actions = item.querySelector('.writer-post-actions');
-          if (actions) actions.innerHTML = '<span class="writer-removed-tag">已删除</span>';
-          showManageMsg('已删除「' + title + '」，约 1-2 分钟后线上生效。');
-        } else {
-          const err = await delRes.json().catch(() => ({}));
-          showManageMsg('删除失败（' + delRes.status + '）：' + (err.message || '未知错误'), true);
-        }
-      } catch (e) {
-        showManageMsg('网络错误：' + e.message, true);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = '删除';
+  // ---------- Private 文章管理列表（解锁后经 GitHub API 动态加载，避免静态 HTML 泄露标题） ----------
+  const privateList = $('[data-private-list]');
+  const privateListHint = $('[data-private-list-hint]');
+
+  function addPrivateItem(path, title, date) {
+    const li = document.createElement('li');
+    li.className = 'writer-post-item';
+    li.dataset.postPath = path;
+    li.dataset.postCategory = 'Private';
+
+    const meta = document.createElement('div');
+    meta.className = 'writer-post-meta';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'writer-post-title';
+    titleEl.textContent = title;
+    const subEl = document.createElement('span');
+    subEl.className = 'writer-post-sub';
+    subEl.textContent = (date || '') + ' · Private';
+    meta.appendChild(titleEl);
+    meta.appendChild(subEl);
+
+    const actions = document.createElement('div');
+    actions.className = 'writer-post-actions';
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'writer-btn-ghost';
+    editBtn.textContent = '编辑';
+    editBtn.setAttribute('data-edit-post', '');
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'writer-btn-danger';
+    delBtn.textContent = '删除';
+    delBtn.setAttribute('data-delete-post', '');
+    actions.appendChild(editBtn);
+    actions.appendChild(delBtn);
+
+    li.appendChild(meta);
+    li.appendChild(actions);
+    privateList.appendChild(li);
+  }
+
+  async function loadPrivatePostList() {
+    privateList.hidden = false;
+    privateListHint.hidden = false;
+    privateListHint.textContent = '私有文章加载中…';
+    privateListHint.classList.remove('is-error');
+    privateList.innerHTML = '';
+    try {
+      const res = await fetch(
+        `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/git/trees/${BRANCH}?recursive=1`,
+        { headers: apiHeaders() }
+      );
+      if (!res.ok) {
+        privateListHint.textContent = '私有文章列表加载失败（' + res.status + '）。';
+        privateListHint.classList.add('is-error');
+        return;
       }
-    });
-  });
+      const data = await res.json();
+      const paths = (data.tree || [])
+        .filter((t) => t.type === 'blob' &&
+          t.path.indexOf('_private_posts/') === 0 && /\.md$/.test(t.path))
+        .map((t) => t.path);
+      if (paths.length === 0) {
+        privateListHint.textContent = '暂无私有文章。';
+        return;
+      }
+      for (const path of paths) {
+        try {
+          const fr = await fetch(contentsUrl(path) + '?ref=' + BRANCH, { headers: apiHeaders() });
+          if (!fr.ok) continue;
+          const fd = await fr.json();
+          const text = b64ToUtf8(fd.content);
+          let title = path.split('/').pop().replace(/\.md$/, '');
+          let date = '';
+          const m = text.match(/^---\n([\s\S]*?)\n---/);
+          if (m) {
+            m[1].split('\n').forEach((line) => {
+              const idx = line.indexOf(':');
+              if (idx === -1) return;
+              const key = line.slice(0, idx).trim();
+              const val = line.slice(idx + 1).trim().replace(/^["']|["']$/g, '');
+              if (key === 'title' && val) title = val;
+              if (key === 'date') date = val.slice(0, 10);
+            });
+          }
+          addPrivateItem(path, title, date);
+        } catch (err) {
+          // 单个文件解析失败时跳过
+        }
+      }
+      privateListHint.hidden = true;
+    } catch (err) {
+      privateListHint.textContent = '私有文章列表加载失败：' + err.message;
+      privateListHint.classList.add('is-error');
+    }
+  }
 
   $('[data-cancel-edit]').addEventListener('click', function () {
     clearEditingMode();
@@ -590,7 +707,9 @@ sitemap: false
     fieldExcerpt.value = '';
     fieldContent.value = '';
     slugEditedManually = false;
-    fieldDate.value = new Date().toISOString().slice(0, 10);
+    dateTouched = false;
+    fieldDate.value = todayLocal();
+    updateTargetPath();
     publishMsg.hidden = true;
   });
 
@@ -626,6 +745,7 @@ sitemap: false
           const commitUrl = data.commit && data.commit.html_url;
           showPublishMsg('更新成功！约 1-2 分钟后生效。' +
             (commitUrl ? ' <a href="' + commitUrl + '" target="_blank" rel="noopener">查看提交</a>' : ''));
+          if (fieldCategory.value === 'private') loadPrivatePostList();
         } else {
           const err = await res.json().catch(() => ({}));
           showPublishMsg('更新失败（' + res.status + '）：' + (err.message || '未知错误'), true);
@@ -673,6 +793,7 @@ sitemap: false
         clearEditingMode();
         showPublishMsg('已重命名并发布！原文件已删除，约 1-2 分钟后生效。' +
           (commitUrl ? ' <a href="' + commitUrl + '" target="_blank" rel="noopener">查看提交</a>' : ''));
+        if (fieldCategory.value === 'private') loadPrivatePostList();
       } else {
         showPublishMsg('发布成功！GitHub Actions 正在部署，约 1-2 分钟后生效。' +
           (commitUrl ? ' <a href="' + commitUrl + '" target="_blank" rel="noopener">查看提交</a>' : ''));
@@ -683,6 +804,7 @@ sitemap: false
         slugEditedManually = false;
         updateTargetPath();
         clearDraft(true);
+        if (fieldCategory.value === 'private') loadPrivatePostList();
       }
     } catch (e) {
       showPublishMsg('网络错误：' + e.message, true);
@@ -837,6 +959,7 @@ sitemap: false
     const data = {};
     Object.keys(draftFields).forEach((k) => { data[k] = draftFields[k].value; });
     data.slugEditedManually = slugEditedManually;
+    data.dateTouched = dateTouched;
     data.editing = editing;
     data.savedAt = Date.now();
     return data;
@@ -881,7 +1004,14 @@ sitemap: false
     try { data = JSON.parse(raw); } catch (e) { return; }
     if (!data) return;
     fieldCategory.value = data.category || 'llm';
-    if (data.date) fieldDate.value = data.date;
+    // 用户没手动改过日期时，恢复为今天，避免草稿把日期带成旧值
+    if (data.dateTouched && data.date) {
+      fieldDate.value = data.date;
+      dateTouched = true;
+    } else {
+      fieldDate.value = todayLocal();
+      dateTouched = false;
+    }
     fieldTitle.value = data.title || '';
     fieldSlug.value = data.slug || '';
     fieldTags.value = data.tags || '';
@@ -916,7 +1046,8 @@ sitemap: false
     fieldExcerpt.value = '';
     fieldContent.value = '';
     slugEditedManually = false;
-    fieldDate.value = new Date().toISOString().slice(0, 10);
+    dateTouched = false;
+    fieldDate.value = todayLocal();
     updateTargetPath();
     if (contentArea.classList.contains('is-preview')) renderPreview();
   });
