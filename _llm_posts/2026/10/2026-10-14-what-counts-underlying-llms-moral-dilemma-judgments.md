@@ -2,7 +2,7 @@
 title: What Counts Underlying LLMs’ Moral Dilemma Judgments?
 date: 2026-10-14
 author: Sophie
-tags: [通识]
+tags: [LLM, 通识]
 excerpt: 这项研究用 CNI 模型把 LLM 的道德困境回答拆成“后果敏感性（C）—规范敏感性（N）—行动/不行动倾向（I）”。三类模型都更受道德规范影响，而不是后果影响；Qwen-1.5-14B 和 Llama3-8B 更偏向不行动，DeepSeek-R1 更偏向行动，且不同社会情境对三类模型的影响并不一致。
 ---
 **一句话结论：** 这项研究用 CNI 模型把 LLM 的道德困境回答拆成“后果敏感性（C）—规范敏感性（N）—行动/不行动倾向（I）”。三类模型都更受道德规范影响，而不是后果影响；Qwen-1.5-14B 和 Llama3-8B 更偏向不行动，DeepSeek-R1 更偏向行动，且不同社会情境对三类模型的影响并不一致。

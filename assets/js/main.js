@@ -160,8 +160,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
-  const tocSection = document.querySelector('[data-post-toc]');
-  const tocList = document.querySelector('[data-post-toc-list]');
+  const tocSection = document.querySelector('[data-post-toc]');  const tocList = document.querySelector('[data-post-toc-list]');
   const postContent = document.querySelector('.post-content');
   const writeClipboard = async function(value) {
     if (!navigator.clipboard || !navigator.clipboard.writeText) {
@@ -351,6 +350,86 @@ document.addEventListener('DOMContentLoaded', function() {
 
       window.addEventListener('scroll', handleScroll);
       handleScroll();
+    }
+  }
+
+  // --- Private content gate ---
+  const gate = document.querySelector('[data-private-gate]');
+  if (gate) {
+    const expectedHash = (gate.dataset.keyHash || '').toLowerCase();
+    const gateForm = gate.querySelector('[data-private-form]');
+    const gateInput = gate.querySelector('[data-private-input]');
+    const gateError = gate.querySelector('[data-private-error]');
+    const unlockedBar = gate.querySelector('[data-private-unlocked-bar]');
+    const lockButton = gate.querySelector('[data-private-lock]');
+    const protectedBlocks = document.querySelectorAll('[data-private-protected]');
+    const gateStorageKey = 'agent-sendiment-private-key-hash';
+
+    const sha256Hex = async function(text) {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    };
+
+    const revealPrivate = function() {
+      gate.classList.add('is-unlocked');
+      if (gateForm) gateForm.hidden = true;
+      if (unlockedBar) unlockedBar.hidden = false;
+      if (gateError) gateError.hidden = true;
+      protectedBlocks.forEach(block => { block.hidden = false; });
+    };
+
+    const concealPrivate = function() {
+      gate.classList.remove('is-unlocked');
+      if (gateForm) gateForm.hidden = false;
+      if (unlockedBar) unlockedBar.hidden = true;
+      if (gateInput) gateInput.value = '';
+      protectedBlocks.forEach(block => { block.hidden = true; });
+    };
+
+    if (expectedHash && localStorage.getItem(gateStorageKey) === expectedHash) {
+      revealPrivate();
+    }
+
+    if (gateForm && gateInput) {
+      if (expectedHash && !(window.crypto && crypto.subtle)) {
+        if (gateError) {
+          gateError.hidden = false;
+          gateError.textContent = '当前环境不支持秘钥校验，请通过 HTTPS 访问。';
+        }
+        gateForm.hidden = true;
+      }
+
+      gateForm.addEventListener('submit', async function(event) {
+        event.preventDefault();
+        const value = gateInput.value;
+        if (!value) return;
+
+        try {
+          const hex = await sha256Hex(value);
+          if (expectedHash && hex === expectedHash) {
+            localStorage.setItem(gateStorageKey, hex);
+            revealPrivate();
+          } else {
+            if (gateError) {
+              gateError.hidden = false;
+              gateError.textContent = '秘钥不正确，请重试。';
+            }
+            gateInput.select();
+          }
+        } catch (error) {
+          if (gateError) {
+            gateError.hidden = false;
+            gateError.textContent = '校验失败，请重试。';
+          }
+        }
+      });
+    }
+
+    if (lockButton) {
+      lockButton.addEventListener('click', function() {
+        localStorage.removeItem(gateStorageKey);
+        concealPrivate();
+      });
     }
   }
 });

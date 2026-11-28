@@ -2,7 +2,7 @@
 title: Agent任务设计框架 Harbor Framework
 date: 2026-06-09
 author: Sophie
-tags: [agent, task, standard]
+tags: [LLM, agent, task, standard]
 excerpt: Harbor 是用于在容器环境中评测和优化智能体与模型的框架。
 ---
 > **调研对象**：Harbor Framework 官方文档全站（https://www.harborframework.com/docs）

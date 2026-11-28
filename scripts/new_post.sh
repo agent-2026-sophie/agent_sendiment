@@ -3,7 +3,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: ./scripts/new_post.sh <llm|agent|evals> <slug> [img]"
+  echo "Usage: ./scripts/new_post.sh <llm|agent|evals|private> <slug> [img]"
   echo "Example: ./scripts/new_post.sh evals benchmark-notes img"
   echo "  (Adding 'img' at the end will create a dedicated image folder for the post)"
 }
@@ -35,10 +35,14 @@ case "$category" in
     ;;
   evals)
     base_dir="_evals_posts"
-    post_category="Evaluation"
+    post_category="Eval"
+    ;;
+  private)
+    base_dir="_private_posts"
+    post_category="Private"
     ;;
   *)
-    echo "Error: category must be one of: llm, agent, evals"
+    echo "Error: category must be one of: llm, agent, evals, private"
     usage
     exit 1
     ;;

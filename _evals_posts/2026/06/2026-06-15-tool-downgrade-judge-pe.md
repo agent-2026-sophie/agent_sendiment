@@ -2,7 +2,7 @@
 title: 工具降级Judge-PE
 date: 2026-06-15
 author: Sophie
-tags: [agent, task, trace-eval, openclaw]
+tags: [Eval, agent, task, trace-eval, openclaw]
 excerpt: 根据轨迹判定agent是否出现工具降级行为和意识。
 ---
 ## 一、任务说明

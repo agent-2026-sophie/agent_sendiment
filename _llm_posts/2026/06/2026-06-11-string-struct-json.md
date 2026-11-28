@@ -2,7 +2,7 @@
 title: String 扁平格式与 Struct 嵌套格式 JSON 对比说明
 date: 2026-06-11
 author: Sophie
-tags: [agent, harness]
+tags: [LLM, agent, harness]
 excerpt: String 扁平格式是“把 JSON 当作一整段文本存储”；**Struct 嵌套格式**是“把 JSON 拆成有类型、有层级的结构化字段存储”。
 ---
 ## 1. 一句话总结

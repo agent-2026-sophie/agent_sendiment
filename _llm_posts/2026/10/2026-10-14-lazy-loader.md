@@ -2,7 +2,7 @@
 title: 懒加载
 date: 2026-10-14
 author: Sophie
-tags: [通识]
+tags: [LLM, 通识]
 excerpt: 懒加载（Lazy Loading）就是：先不加载暂时用不到的东西，等需要时再加载。
 ---
 **懒加载（Lazy Loading）就是：先不加载暂时用不到的东西，等需要时再加载。**  

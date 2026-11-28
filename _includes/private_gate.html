@@ -1,0 +1,23 @@
+<div class="private-gate" data-private-gate data-key-hash="{{ site.private_key_sha256 }}">
+  <form class="private-gate-form" data-private-form>
+    <span class="private-gate-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4" y="10.5" width="16" height="10" rx="2"></rect>
+        <path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"></path>
+        <circle cx="12" cy="15.5" r="1.4" fill="currentColor" stroke="none"></circle>
+      </svg>
+    </span>
+    <h2 class="private-gate-title">私有内容</h2>
+    <p class="private-gate-desc">此模块受秘钥保护，请输入秘钥查看。</p>
+    <div class="private-gate-row">
+      <input type="password" class="private-gate-input" data-private-input placeholder="输入秘钥" autocomplete="off" required>
+      <button type="submit" class="private-gate-button">解锁</button>
+    </div>
+    <p class="private-gate-error" data-private-error hidden>秘钥不正确，请重试。</p>
+    <noscript><p class="private-gate-error">需要启用 JavaScript 才能解锁查看。</p></noscript>
+  </form>
+  <div class="private-gate-unlocked" data-private-unlocked-bar hidden>
+    <span class="private-gate-unlocked-text">已解锁</span>
+    <button type="button" class="private-gate-lock-btn" data-private-lock>重新锁定</button>
+  </div>
+</div>

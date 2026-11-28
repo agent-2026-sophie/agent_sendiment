@@ -2,7 +2,7 @@
 title: Cohen's Kappa
 date: 2026-09-23
 author: Sophie
-tags: [通识]
+tags: [Eval, 通识]
 excerpt: 机评结果和人评结果越接近，Kappa 值越高，说明机评越可信。
 ---
 # Cohen's Kappa（科恩卡帕系数）

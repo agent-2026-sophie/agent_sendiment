@@ -17,9 +17,8 @@ author:
 
 header_pages:
   - index.md
-  - llm.md
-  - agent.md
-  - evals.md
+  - public.md
+  - private.md
   - about.md
 
 timezone: Asia/Shanghai
@@ -36,6 +35,9 @@ collections:
   evals_posts:
     output: true
     permalink: /evals/:name/
+  private_posts:
+    output: true
+    permalink: /private/:name/
 
 defaults:
   - scope:
@@ -56,3 +58,15 @@ defaults:
     values:
       layout: post
       category: Evaluation
+  - scope:
+      path: ""
+      type: private_posts
+    values:
+      layout: post
+      category: Private
+      private: true
+      noindex: true
+      sitemap: false
+
+# Private 模块访问秘钥的 SHA-256 哈希（修改秘钥后请同步更新此值）
+private_key_sha256: "847172d21611c5708c3f8a03d2aadcdf2e84c5385e9bdacab308a57aa5dc28b9"

@@ -2,7 +2,7 @@
 title: 小流量头
 date: 2026-08-30
 author: Sophie
-tags: [basics]
+tags: [Agent, basics]
 excerpt: 浏览器小流量头"（Small Traffic Header）
 ---
 ## 一、请求头 vs 响应头

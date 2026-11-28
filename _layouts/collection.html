@@ -19,7 +19,11 @@ layout: default
       {{ content }}
     </section>
 
-    <section class="posts-grid">
+    {% if page.private %}
+      {% include private_gate.html %}
+    {% endif %}
+
+    <section class="posts-grid" {% if page.private %}data-private-protected hidden{% endif %}>
       {% for post in posts %}
         {% assign post_words = post.content | strip_html | strip_newlines | remove: " " | remove: "　" | size %}
         {% if post_words >= 1000 %}

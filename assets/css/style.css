@@ -16,6 +16,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   font-family: Georgia, "Times New Roman", "Songti SC", "Noto Serif CJK SC", serif;
   line-height: 1.75;
@@ -1836,4 +1840,114 @@ body.is-search-open {
   content: "预览区（开始输入正文后显示）";
   color: var(--text-muted);
   font-size: 0.85rem;
+}
+
+/* Private Gate */
+.private-gate {
+  border: 1px dashed var(--border-color);
+  background: var(--bg-alt);
+  padding: 2.4rem 1.5rem;
+  margin: 0 0 2.5rem;
+  display: flex;
+  justify-content: center;
+}
+
+.private-gate.is-unlocked {
+  border-style: solid;
+  padding: 0.9rem 1.2rem;
+}
+
+.private-gate-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  max-width: 22rem;
+  text-align: center;
+}
+
+.private-gate-icon {
+  color: var(--text-muted);
+  display: inline-flex;
+}
+
+.private-gate-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--primary-color);
+  letter-spacing: 0.04em;
+}
+
+.private-gate-desc {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.private-gate-row {
+  display: flex;
+  gap: 0.6rem;
+  width: 100%;
+}
+
+.private-gate-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border-color);
+  background: #fff;
+  padding: 0.55rem 0.8rem;
+  font-size: 0.9rem;
+  font-family: inherit;
+  color: var(--text-main);
+  outline: none;
+}
+
+.private-gate-input:focus {
+  border-color: var(--accent-color);
+}
+
+.private-gate-button {
+  border: 1px solid var(--primary-color);
+  background: var(--primary-color);
+  color: #fff;
+  padding: 0.55rem 1.2rem;
+  font-size: 0.9rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.private-gate-button:hover {
+  opacity: 0.85;
+}
+
+.private-gate-error {
+  font-size: 0.8rem;
+  color: #b91c1c;
+}
+
+.private-gate-unlocked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.private-gate-unlocked-text {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.private-gate-lock-btn {
+  border: 1px solid var(--border-color);
+  background: #fff;
+  color: var(--text-muted);
+  padding: 0.35rem 0.9rem;
+  font-size: 0.8rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.private-gate-lock-btn:hover {
+  border-color: var(--accent-color);
+  color: var(--text-main);
 }

@@ -2,7 +2,7 @@
 title: 模型评测中的一方评测与三方评测
 date: 2026-06-05
 author: Sophie
-tags: [Evaluation]
+tags: [Eval, Evaluation]
 excerpt: 在大模型评测领域里，一方评测和三方评测的核心区别是：谁来做评测、是否存在利益相关、结果更偏“自证”还是“公证”。
 ---
 ## 一、核心定义

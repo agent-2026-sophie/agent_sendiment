@@ -2,7 +2,7 @@
 title: 杰文斯悖论
 date: 2026-10-04
 author: Sophie
-tags: [通识]
+tags: [LLM, 通识]
 excerpt: 技术进步让资源用得更高效、单位成本下降，反而激发了更多使用需求，最终总消耗量（总花费）不降反升。
 ---
 杰文斯悖论（Jevons Paradox），也叫反弹效应（Rebound Effect）。
