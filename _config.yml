@@ -68,5 +68,4 @@ defaults:
       noindex: true
       sitemap: false
 
-# Private 模块访问秘钥的 SHA-256 哈希（修改秘钥后请同步更新此值）
-private_key_sha256: "847172d21611c5708c3f8a03d2aadcdf2e84c5385e9bdacab308a57aa5dc28b9"
+# Private 模块通过 GitHub Token（校验 login 为 agent-2026-sophie）解锁，见 _includes/private_gate.html 与 assets/js/main.js

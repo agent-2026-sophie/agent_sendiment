@@ -1,4 +1,4 @@
-<div class="private-gate" data-private-gate data-key-hash="{{ site.private_key_sha256 }}">
+<div class="private-gate" data-private-gate>
   <form class="private-gate-form" data-private-form>
     <span class="private-gate-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -8,13 +8,13 @@
       </svg>
     </span>
     <h2 class="private-gate-title">私有内容</h2>
-    <p class="private-gate-desc">此模块受秘钥保护，请输入秘钥查看。</p>
+    <p class="private-gate-desc">此模块受保护，请输入本账号（agent-2026-sophie）的 GitHub Token 解锁查看；Token 仅在本浏览器内用于向 GitHub 校验身份，不会被存储或上传到其他地方。</p>
     <div class="private-gate-row">
-      <input type="password" class="private-gate-input" data-private-input placeholder="输入秘钥" autocomplete="off" required>
+      <input type="password" class="private-gate-input" data-private-input placeholder="输入 GitHub Token（ghp_… / github_pat_…）" autocomplete="off" required>
       <button type="submit" class="private-gate-button">解锁</button>
     </div>
-    <p class="private-gate-error" data-private-error hidden>秘钥不正确，请重试。</p>
-    <noscript><p class="private-gate-error">需要启用 JavaScript 才能解锁查看。</p></noscript>
+    <p class="private-gate-error" data-private-error hidden>GitHub Token 无效，请重试。</p>
+    <noscript><p class="private-gate-error">需要启用 JavaScript 才能向 GitHub 校验并解锁查看。</p></noscript>
   </form>
   <div class="private-gate-unlocked" data-private-unlocked-bar hidden>
     <span class="private-gate-unlocked-text">已解锁</span>

@@ -354,21 +354,17 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   // --- Private content gate ---
+  // 通过 GitHub Token 校验解锁（验证 token 属于本账号），不在页面源码中存放任何秘钥或哈希。
   const gate = document.querySelector('[data-private-gate]');
   if (gate) {
-    const expectedHash = (gate.dataset.keyHash || '').toLowerCase();
+    const OWNER_LOGIN = 'agent-2026-sophie';
     const gateForm = gate.querySelector('[data-private-form]');
     const gateInput = gate.querySelector('[data-private-input]');
     const gateError = gate.querySelector('[data-private-error]');
     const unlockedBar = gate.querySelector('[data-private-unlocked-bar]');
     const lockButton = gate.querySelector('[data-private-lock]');
     const protectedBlocks = document.querySelectorAll('[data-private-protected]');
-    const gateStorageKey = 'agent-sendiment-private-key-hash';
-
-    const sha256Hex = async function(text) {
-      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
-    };
+    const gateStorageKey = 'agent-sendiment-private-unlocked';
 
     const revealPrivate = function() {
       gate.classList.add('is-unlocked');
@@ -386,48 +382,53 @@ document.addEventListener('DOMContentLoaded', function() {
       protectedBlocks.forEach(block => { block.hidden = true; });
     };
 
-    if (expectedHash && localStorage.getItem(gateStorageKey) === expectedHash) {
+    if (sessionStorage.getItem(gateStorageKey) === '1') {
       revealPrivate();
     }
 
-    if (gateForm && gateInput) {
-      if (expectedHash && !(window.crypto && crypto.subtle)) {
-        if (gateError) {
-          gateError.hidden = false;
-          gateError.textContent = '当前环境不支持秘钥校验，请通过 HTTPS 访问。';
-        }
-        gateForm.hidden = true;
+    const showGateError = function(text) {
+      if (gateError) {
+        gateError.hidden = false;
+        gateError.textContent = text;
       }
+    };
 
+    if (gateForm && gateInput) {
       gateForm.addEventListener('submit', async function(event) {
         event.preventDefault();
-        const value = gateInput.value;
+        const value = gateInput.value.trim();
         if (!value) return;
 
         try {
-          const hex = await sha256Hex(value);
-          if (expectedHash && hex === expectedHash) {
-            localStorage.setItem(gateStorageKey, hex);
-            revealPrivate();
-          } else {
-            if (gateError) {
-              gateError.hidden = false;
-              gateError.textContent = '秘钥不正确，请重试。';
+          const res = await fetch('https://api.github.com/user', {
+            headers: {
+              'Authorization': 'Bearer ' + value,
+              'Accept': 'application/vnd.github+json'
             }
-            gateInput.select();
+          });
+          if (res.ok) {
+            const info = await res.json();
+            if (info && info.login === OWNER_LOGIN) {
+              sessionStorage.setItem(gateStorageKey, '1');
+              revealPrivate();
+              return;
+            }
+            showGateError('该 GitHub Token 不属于本账号（' + OWNER_LOGIN + '），请重试。');
+          } else if (res.status === 401) {
+            showGateError('GitHub Token 无效或已过期，请重试。');
+          } else {
+            showGateError('GitHub 校验失败（' + res.status + '），请稍后重试。');
           }
         } catch (error) {
-          if (gateError) {
-            gateError.hidden = false;
-            gateError.textContent = '校验失败，请重试。';
-          }
+          showGateError('网络错误，无法连接 GitHub，请重试。');
         }
+        gateInput.select();
       });
     }
 
     if (lockButton) {
       lockButton.addEventListener('click', function() {
-        localStorage.removeItem(gateStorageKey);
+        sessionStorage.removeItem(gateStorageKey);
         concealPrivate();
       });
     }
