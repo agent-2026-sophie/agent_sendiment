@@ -430,6 +430,11 @@ document.addEventListener('DOMContentLoaded', function() {
     const articleBodyEl = document.querySelector('[data-private-article-body]');
     const articleCloseEl = document.querySelector('[data-private-article-close]');
 
+    // 打开文章时同步浏览器标签页标题（与 public 文章页一致）
+    const defaultDocumentTitle = document.title;
+    const titleSepIndex = defaultDocumentTitle.indexOf(' | ');
+    const siteTitleSuffix = titleSepIndex >= 0 ? defaultDocumentTitle.slice(titleSepIndex) : '';
+
     const showStatus = function(text, isError) {
       if (!statusEl) return;
       if (!text) { statusEl.hidden = true; return; }
@@ -452,11 +457,13 @@ document.addEventListener('DOMContentLoaded', function() {
       if (contentColumn) contentColumn.classList.remove('is-article-mode');
       if (siteLayout) siteLayout.classList.remove('is-article-mode');
       if (tocController) tocController.destroy();
+      document.title = defaultDocumentTitle;
     };
 
     const renderArticle = function(entry) {
       if (!articleEl) return;
       if (articleTitleEl) articleTitleEl.textContent = entry.title;
+      document.title = entry.title + siteTitleSuffix;
       if (articleDateEl) articleDateEl.textContent = entry.date || (entry.slug || '').slice(0, 10);
       if (articleAuthorEl) {
         articleAuthorEl.textContent = entry.author || '';
