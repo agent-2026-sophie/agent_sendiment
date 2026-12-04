@@ -160,7 +160,8 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
-  const tocSection = document.querySelector('[data-post-toc]');  const tocList = document.querySelector('[data-post-toc-list]');
+  const tocSection = document.querySelector('[data-post-toc]');
+  const tocList = document.querySelector('[data-post-toc-list]');
   const postContent = document.querySelector('.post-content');
   const writeClipboard = async function(value) {
     if (!navigator.clipboard || !navigator.clipboard.writeText) {
@@ -169,9 +170,11 @@ document.addEventListener('DOMContentLoaded', function() {
     await navigator.clipboard.writeText(value);
   };
 
-  if (postContent) {
+  const enhancePostContent = function(contentEl) {
+    if (!contentEl) return;
+
     // Wrap tables for scrolling
-    const tables = postContent.querySelectorAll('table');
+    const tables = contentEl.querySelectorAll('table');
     tables.forEach(table => {
       if (table.parentElement.classList.contains('table-wrapper')) return;
       const wrapper = document.createElement('div');
@@ -180,7 +183,7 @@ document.addEventListener('DOMContentLoaded', function() {
       wrapper.appendChild(table);
     });
 
-    const codeBlocks = Array.from(postContent.querySelectorAll('pre'));
+    const codeBlocks = Array.from(contentEl.querySelectorAll('pre'));
     codeBlocks.forEach(function(pre) {
       const block = pre.closest('.highlighter-rouge') || pre;
       if (block.querySelector('.code-copy-button')) return;
@@ -213,30 +216,47 @@ document.addEventListener('DOMContentLoaded', function() {
 
       block.insertBefore(button, block.firstChild);
     });
+  };
+
+  if (postContent) {
+    enhancePostContent(postContent);
   }
 
-  if (tocSection && tocList && postContent) {
-    const headings = Array.from(postContent.querySelectorAll('h1, h2, h3, h4'));
+  const createPostToc = function(sectionEl, listEl, getContentEl, hashSafeScroll) {
+    let cleanup = null;
 
-    const ensureId = function(heading) {
-      if (heading.id) return heading.id;
-      const generatedId = heading.textContent
-        .trim()
-        .toLowerCase()
-        .replace(/[^\w\u4e00-\u9fa5\s-]/g, '')
-        .replace(/\s+/g, '-');
-      heading.id = generatedId || ('section-' + Math.random().toString(36).slice(2, 8));
-      return heading.id;
+    const destroy = function() {
+      if (cleanup) { cleanup(); cleanup = null; }
+      if (sectionEl) sectionEl.hidden = true;
+      if (listEl) listEl.innerHTML = '';
     };
 
-    if (headings.length > 0) {
+    const rebuild = function() {
+      destroy();
+      const contentEl = getContentEl();
+      if (!sectionEl || !listEl || !contentEl) return;
+
+      const headings = Array.from(contentEl.querySelectorAll('h1, h2, h3, h4'));
+      if (headings.length === 0) return;
+
+      const ensureId = function(heading) {
+        if (heading.id) return heading.id;
+        const generatedId = heading.textContent
+          .trim()
+          .toLowerCase()
+          .replace(/[^\w\u4e00-\u9fa5\s-]/g, '')
+          .replace(/\s+/g, '-');
+        heading.id = generatedId || ('section-' + Math.random().toString(36).slice(2, 8));
+        return heading.id;
+      };
+
       const buildToc = function() {
-        tocList.innerHTML = '';
+        listEl.innerHTML = '';
         const tocItems = [];
         
         // Use a stack to track the current nesting level
         // levelStack[0] is the root container (tocList)
-        const levelStack = [{ level: 0, container: tocList }];
+        const levelStack = [{ level: 0, container: listEl }];
 
         headings.forEach(heading => {
           const level = parseInt(heading.tagName.substring(1));
@@ -280,6 +300,13 @@ document.addEventListener('DOMContentLoaded', function() {
           const link = document.createElement('a');
           link.href = '#' + id;
           link.textContent = heading.textContent.trim();
+          if (hashSafeScroll) {
+            // private 页使用 #post=<slug> hash 路由，TOC 链接不能改写 hash
+            link.addEventListener('click', function(event) {
+              event.preventDefault();
+              heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+          }
           item.appendChild(link);
           
           currentContainer.appendChild(item);
@@ -293,12 +320,13 @@ document.addEventListener('DOMContentLoaded', function() {
       };
 
       const tocItems = buildToc();
-      tocSection.hidden = false;
+      sectionEl.hidden = false;
 
       // Post Sidebar Horizontal Toggle
       const sidebarToggle = document.getElementById('postSidebarToggle');
       const layoutWrapper = document.getElementById('postLayoutWrapper');
       const postStorageKey = 'post-sidebar-collapsed';
+      let toggleClickHandler = null;
 
       if (sidebarToggle && layoutWrapper) {
         const setPostSidebarState = function(collapsed) {
@@ -311,10 +339,11 @@ document.addEventListener('DOMContentLoaded', function() {
         const isCollapsed = localStorage.getItem(postStorageKey) === 'true';
         setPostSidebarState(isCollapsed);
 
-        sidebarToggle.addEventListener('click', function() {
+        toggleClickHandler = function() {
           const currentState = layoutWrapper.classList.contains('is-post-sidebar-collapsed');
           setPostSidebarState(!currentState);
-        });
+        };
+        sidebarToggle.addEventListener('click', toggleClickHandler);
 
         // Auto-collapse on small screens
         if (window.innerWidth <= 900) {
@@ -338,7 +367,7 @@ document.addEventListener('DOMContentLoaded', function() {
           
           if (isActive) {
             let parent = toc.item.parentElement;
-            while (parent && parent !== tocList) {
+            while (parent && parent !== listEl) {
               if (parent.tagName === 'LI') {
                 parent.classList.add('expanded');
               }
@@ -350,8 +379,23 @@ document.addEventListener('DOMContentLoaded', function() {
 
       window.addEventListener('scroll', handleScroll);
       handleScroll();
-    }
-  }
+
+      cleanup = function() {
+        window.removeEventListener('scroll', handleScroll);
+        if (toggleClickHandler && sidebarToggle) {
+          sidebarToggle.removeEventListener('click', toggleClickHandler);
+        }
+      };
+    };
+
+    return { rebuild: rebuild, destroy: destroy };
+  };
+
+  const hasHashRouting = Boolean(document.querySelector('[data-private-article]'));
+  const tocController = (tocSection && tocList && postContent)
+    ? createPostToc(tocSection, tocList, function() { return postContent; }, hasHashRouting)
+    : null;
+  if (tocController) tocController.rebuild();
 
   // --- Private content gate ---
   // 通过 GitHub Token 校验解锁（验证 token 属于本账号）。私有文章存放在独立私有仓库中，
@@ -397,6 +441,8 @@ document.addEventListener('DOMContentLoaded', function() {
       if (articleAuthorEl) articleAuthorEl.textContent = '';
       if (articleBodyEl) articleBodyEl.innerHTML = '';
       if (contentColumn) contentColumn.classList.remove('is-article-mode');
+      if (siteLayout) siteLayout.classList.remove('is-article-mode');
+      if (tocController) tocController.destroy();
     };
 
     const renderArticle = function(entry) {
@@ -415,7 +461,10 @@ document.addEventListener('DOMContentLoaded', function() {
           : '<pre>' + (entry.body || '').replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre>';
       }
       if (contentColumn) contentColumn.classList.add('is-article-mode');
+      if (siteLayout) siteLayout.classList.add('is-article-mode');
       articleEl.hidden = false;
+      enhancePostContent(articleBodyEl);
+      if (tocController) tocController.rebuild();
       window.scrollTo(0, 0);
     };
 

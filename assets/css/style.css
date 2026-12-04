@@ -1981,10 +1981,23 @@ button.post-card.is-button {
   display: none;
 }
 
+/* 文章模式下对齐 public 文章页：隐藏左侧导航栏，主栏放开宽度由 post-layout-wrapper 控制 */
+.site-layout.is-article-mode {
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: center;
+}
+
+.site-layout.is-article-mode .site-sidebar,
+.site-layout.is-article-mode .sidebar-toggle {
+  display: none;
+}
+
+.content-column.is-article-mode {
+  max-width: none;
+}
+
 .private-article {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 0 1rem 2rem;
+  padding: 2rem 0 4rem;
 }
 
 .private-article-close {
