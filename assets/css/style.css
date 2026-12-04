@@ -912,6 +912,16 @@ body.is-search-open {
   display: none;
 }
 
+/* 无标题文章没有 TOC：隐藏右栏空列与切换按钮，正文单列居中 */
+.post-layout-wrapper.post-layout-no-toc {
+  grid-template-columns: minmax(0, 800px);
+  gap: 0;
+}
+
+.post-layout-wrapper.post-layout-no-toc .post-sidebar-toggle {
+  display: none;
+}
+
 .post-sidebar-toggle {
   position: fixed; /* Changed from absolute to fixed */
   right: calc((100vw - 1080px) / 2 + 260px - 0.8rem); /* Align with sidebar edge */

@@ -236,8 +236,19 @@ document.addEventListener('DOMContentLoaded', function() {
       const contentEl = getContentEl();
       if (!sectionEl || !listEl || !contentEl) return;
 
+      const sidebarToggle = document.getElementById('postSidebarToggle');
+      const layoutWrapper = document.getElementById('postLayoutWrapper');
+
       const headings = Array.from(contentEl.querySelectorAll('h1, h2, h3, h4'));
-      if (headings.length === 0) return;
+      if (headings.length === 0) {
+        // 无标题文章没有目录：隐藏右栏空列与切换按钮，正文单列居中
+        if (layoutWrapper) layoutWrapper.classList.add('post-layout-no-toc');
+        if (sidebarToggle) sidebarToggle.hidden = true;
+        return;
+      }
+
+      if (layoutWrapper) layoutWrapper.classList.remove('post-layout-no-toc');
+      if (sidebarToggle) sidebarToggle.hidden = false;
 
       const ensureId = function(heading) {
         if (heading.id) return heading.id;
@@ -323,8 +334,6 @@ document.addEventListener('DOMContentLoaded', function() {
       sectionEl.hidden = false;
 
       // Post Sidebar Horizontal Toggle
-      const sidebarToggle = document.getElementById('postSidebarToggle');
-      const layoutWrapper = document.getElementById('postLayoutWrapper');
       const postStorageKey = 'post-sidebar-collapsed';
       let toggleClickHandler = null;
 
