@@ -520,6 +520,37 @@ document.addEventListener('DOMContentLoaded', function() {
       renderListView();
     };
 
+    // base64 -> UTF-8 文本（GitHub 返回的 base64 含换行，需去除）
+    const decodeBase64Utf8 = function(b64) {
+      const bin = atob(String(b64).replace(/\s+/g, ''));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder('utf-8').decode(bytes);
+    };
+
+    // 兜底：浏览器缓存 / 扩展 / 代理可能改写 Accept 头，导致 Contents API 返回 JSON 而非 raw 文本，
+    // 此时从 JSON 的 content（base64）字段解码原文；content 为空（大文件）时退回 git blob 接口
+    const extractRawFromJson = async function(jsonText, authHeaders) {
+      let data;
+      try { data = JSON.parse(jsonText); } catch (err) { return jsonText; }
+      if (!data || typeof data !== 'object') return jsonText;
+      if (typeof data.content === 'string' && data.content.replace(/\s+/g, '')) {
+        return decodeBase64Utf8(data.content);
+      }
+      if (data.git_url) {
+        try {
+          const br = await fetch(data.git_url, { headers: authHeaders, cache: 'no-store' });
+          if (br.ok) {
+            const blob = await br.json();
+            if (blob && typeof blob.content === 'string' && blob.content) {
+              return decodeBase64Utf8(blob.content);
+            }
+          }
+        } catch (err) { /* 保持原文本 */ }
+      }
+      return jsonText;
+    };
+
     // 拉取私有仓库文章目录并渲染卡片
     const loadPrivatePosts = async function(token) {
       if (!listEl) return;
@@ -536,7 +567,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const res = await fetch(
           'https://api.github.com/repos/' + PRIV_OWNER + '/' + PRIV_REPO +
           '/contents/' + PRIV_DIR + '?ref=' + PRIV_BRANCH,
-          { headers: headers }
+          { headers: headers, cache: 'no-store' }
         );
         if (res.status === 404) {
           showStatus('私有仓库不存在或该 Token 无权访问，请重新解锁。', true);
@@ -562,10 +593,17 @@ document.addEventListener('DOMContentLoaded', function() {
             const fr = await fetch(
               'https://api.github.com/repos/' + PRIV_OWNER + '/' + PRIV_REPO +
               '/contents/' + file.path + '?ref=' + PRIV_BRANCH,
-              { headers: Object.assign({}, headers, { 'Accept': 'application/vnd.github.raw' }) }
+              {
+                headers: Object.assign({}, headers, { 'Accept': 'application/vnd.github.raw' }),
+                cache: 'no-store'
+              }
             );
             if (!fr.ok) continue;
-            const text = await fr.text();
+            let text = await fr.text();
+            // 部分浏览器环境会拿到 JSON 响应而非 raw 文本，解析出真实正文
+            if (text.trimStart().charAt(0) === '{') {
+              text = await extractRawFromJson(text, headers);
+            }
             let title = file.name.replace(/\.md$/, '');
             let date = '';
             let excerpt = '';
