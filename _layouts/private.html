@@ -1,0 +1,28 @@
+---
+layout: default
+---
+
+<div class="container site-layout">
+  <button class="sidebar-toggle" type="button" aria-expanded="true">收起目录</button>
+  {% include sidebar.html %}
+
+  <main class="content-column">
+    <section class="page-intro">
+      <h1>{{ page.heading | default: page.title }}</h1>
+      {{ content }}
+    </section>
+
+    {% include private_gate.html %}
+
+    <p class="private-status" data-private-status hidden></p>
+    <section class="posts-grid" data-private-list hidden></section>
+    <section class="private-article" data-private-article hidden>
+      <div class="private-article-head">
+        <h2 data-private-article-title></h2>
+        <button type="button" class="private-article-close" data-private-article-close>收起</button>
+      </div>
+      <div class="post-content" data-private-article-body></div>
+    </section>
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" defer></script>

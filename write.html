@@ -82,7 +82,7 @@ sitemap: false
             <option value="llm">LLM</option>
             <option value="agent">Agent</option>
             <option value="evals">Eval</option>
-            <option value="private">Private（私有，需秘钥解锁查看）</option>
+            <option value="private">Private（存于独立私有仓库，解锁后查看）</option>
           </select>
         </label>
         <label class="writer-field">
@@ -140,7 +140,7 @@ sitemap: false
 
     <!-- 管理面板 -->
     <div data-panel="manage" hidden>
-      <p class="writer-hint">点击「编辑」将文章载入撰写面板修改后重新发布；「删除」会移除该文件并触发重新部署。</p>
+      <p class="writer-hint">点击「编辑」将文章载入撰写面板修改后重新发布；「删除」会移除该文件并触发重新部署。私有文章保存在独立私有仓库（agent_sendiment_private）中，发布后即时生效。</p>
       <ul class="writer-post-list">
         {% for post in all_posts %}
           <li class="writer-post-item"
@@ -172,6 +172,7 @@ sitemap: false
 
   const REPO_OWNER = page.dataset.repoOwner;
   const REPO_NAME = page.dataset.repoName;
+  const PRIV_REPO_NAME = 'agent_sendiment_private'; // 私有文章独立仓库（posts/ 目录）
   const STORAGE_KEY = 'writer-encrypted-token';
   const BRANCH = 'main';
 
@@ -377,20 +378,25 @@ sitemap: false
     const date = fieldDate.value;
     const slug = normalizeSlug(fieldSlug.value);
     if (!date || !slug) return null;
+    if (cat === 'private') {
+      // 私有文章存放在独立私有仓库，扁平目录：posts/日期-slug.md
+      return `posts/${date}-${slug}.md`;
+    }
     const [y, m] = date.split('-');
     return `_${cat}_posts/${y}/${m}/${date}-${slug}.md`;
   }
 
   function updateTargetPath() {
     const path = buildPath();
+    const repoLabel = path && path.indexOf('posts/') === 0 ? PRIV_REPO_NAME + '/' : '';
     if (editing) {
       if (path && path !== editing.path) {
-        targetPath.textContent = '将重命名为：' + path + '（删除原文件）';
+        targetPath.textContent = '将重命名为：' + repoLabel + path + '（删除原文件）';
       } else {
-        targetPath.textContent = '将更新：' + editing.path;
+        targetPath.textContent = '将更新：' + repoLabel + editing.path;
       }
     } else {
-      targetPath.textContent = path ? '将创建：' + path : '请填写日期与 slug';
+      targetPath.textContent = path ? '将创建：' + repoLabel + path : '请填写日期与 slug';
     }
   }
   updateTargetPath();
@@ -443,7 +449,9 @@ sitemap: false
   }
 
   function contentsUrl(path) {
-    return `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}`;
+    // posts/ 前缀的路径属于私有仓库，其余走本站公开仓库
+    const repo = path.indexOf('posts/') === 0 ? PRIV_REPO_NAME : REPO_NAME;
+    return `https://api.github.com/repos/${REPO_OWNER}/${repo}/contents/${path}`;
   }
 
   // ---------- Tabs ----------
@@ -651,7 +659,7 @@ sitemap: false
     privateList.innerHTML = '';
     try {
       const res = await fetch(
-        `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/git/trees/${BRANCH}?recursive=1`,
+        `https://api.github.com/repos/${REPO_OWNER}/${PRIV_REPO_NAME}/git/trees/${BRANCH}?recursive=1`,
         { headers: apiHeaders() }
       );
       if (!res.ok) {
@@ -662,7 +670,7 @@ sitemap: false
       const data = await res.json();
       const paths = (data.tree || [])
         .filter((t) => t.type === 'blob' &&
-          t.path.indexOf('_private_posts/') === 0 && /\.md$/.test(t.path))
+          t.path.indexOf('posts/') === 0 && /\.md$/.test(t.path))
         .map((t) => t.path);
       if (paths.length === 0) {
         privateListHint.textContent = '暂无私有文章。';
@@ -743,7 +751,8 @@ sitemap: false
           const data = await res.json();
           editing.sha = data.content.sha;
           const commitUrl = data.commit && data.commit.html_url;
-          showPublishMsg('更新成功！约 1-2 分钟后生效。' +
+          showPublishMsg('更新成功！' +
+            (path.indexOf('posts/') === 0 ? '私有仓库即时生效，刷新私有页即可见。' : '约 1-2 分钟后生效。') +
             (commitUrl ? ' <a href="' + commitUrl + '" target="_blank" rel="noopener">查看提交</a>' : ''));
           if (fieldCategory.value === 'private') loadPrivatePostList();
         } else {
@@ -791,11 +800,15 @@ sitemap: false
           })
         }).catch(() => {});
         clearEditingMode();
-        showPublishMsg('已重命名并发布！原文件已删除，约 1-2 分钟后生效。' +
+        showPublishMsg('已重命名并发布！原文件已删除，' +
+          (path.indexOf('posts/') === 0 ? '私有仓库即时生效，刷新私有页即可见。' : '约 1-2 分钟后生效。') +
           (commitUrl ? ' <a href="' + commitUrl + '" target="_blank" rel="noopener">查看提交</a>' : ''));
         if (fieldCategory.value === 'private') loadPrivatePostList();
       } else {
-        showPublishMsg('发布成功！GitHub Actions 正在部署，约 1-2 分钟后生效。' +
+        showPublishMsg('发布成功！' +
+          (path.indexOf('posts/') === 0
+            ? '私有仓库即时生效，刷新私有页即可见。'
+            : 'GitHub Actions 正在部署，约 1-2 分钟后生效。') +
           (commitUrl ? ' <a href="' + commitUrl + '" target="_blank" rel="noopener">查看提交</a>' : ''));
         fieldTitle.value = '';
         fieldSlug.value = '';

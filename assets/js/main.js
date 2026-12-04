@@ -354,37 +354,182 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   // --- Private content gate ---
-  // 通过 GitHub Token 校验解锁（验证 token 属于本账号），不在页面源码中存放任何秘钥或哈希。
+  // 通过 GitHub Token 校验解锁（验证 token 属于本账号）。私有文章存放在独立私有仓库中，
+  // 解锁后经 GitHub Contents API 拉取渲染；公开页面源码与公开仓库不含任何私有内容。
   const gate = document.querySelector('[data-private-gate]');
   if (gate) {
     const OWNER_LOGIN = 'agent-2026-sophie';
+    const PRIV_OWNER = 'agent-2026-sophie';
+    const PRIV_REPO = 'agent_sendiment_private';
+    const PRIV_BRANCH = 'main';
+    const PRIV_DIR = 'posts';
     const gateForm = gate.querySelector('[data-private-form]');
     const gateInput = gate.querySelector('[data-private-input]');
     const gateError = gate.querySelector('[data-private-error]');
     const unlockedBar = gate.querySelector('[data-private-unlocked-bar]');
     const lockButton = gate.querySelector('[data-private-lock]');
-    const protectedBlocks = document.querySelectorAll('[data-private-protected]');
     const gateStorageKey = 'agent-sendiment-private-unlocked';
+    const tokenStorageKey = 'agent-sendiment-private-token';
+    const listEl = document.querySelector('[data-private-list]');
+    const statusEl = document.querySelector('[data-private-status]');
+    const articleEl = document.querySelector('[data-private-article]');
+    const articleTitleEl = document.querySelector('[data-private-article-title]');
+    const articleBodyEl = document.querySelector('[data-private-article-body]');
+    const articleCloseEl = document.querySelector('[data-private-article-close]');
 
-    const revealPrivate = function() {
-      gate.classList.add('is-unlocked');
-      if (gateForm) gateForm.hidden = true;
-      if (unlockedBar) unlockedBar.hidden = false;
-      if (gateError) gateError.hidden = true;
-      protectedBlocks.forEach(block => { block.hidden = false; });
+    const showStatus = function(text, isError) {
+      if (!statusEl) return;
+      if (!text) { statusEl.hidden = true; return; }
+      statusEl.hidden = false;
+      statusEl.textContent = text;
+      statusEl.classList.toggle('is-error', !!isError);
     };
+
+    const closeArticle = function() {
+      if (articleEl) articleEl.hidden = true;
+      if (articleTitleEl) articleTitleEl.textContent = '';
+      if (articleBodyEl) articleBodyEl.innerHTML = '';
+    };
+
+    if (articleCloseEl) {
+      articleCloseEl.addEventListener('click', closeArticle);
+    }
 
     const concealPrivate = function() {
       gate.classList.remove('is-unlocked');
       if (gateForm) gateForm.hidden = false;
       if (unlockedBar) unlockedBar.hidden = true;
       if (gateInput) gateInput.value = '';
-      protectedBlocks.forEach(block => { block.hidden = true; });
+      sessionStorage.removeItem(gateStorageKey);
+      sessionStorage.removeItem(tokenStorageKey);
+      if (listEl) { listEl.hidden = true; listEl.innerHTML = ''; }
+      showStatus('');
+      closeArticle();
     };
 
-    if (sessionStorage.getItem(gateStorageKey) === '1') {
-      revealPrivate();
-    }
+    // 拉取私有仓库文章目录并渲染卡片
+    const loadPrivatePosts = async function(token) {
+      if (!listEl) return;
+      showStatus('私有文章加载中…');
+      listEl.hidden = true;
+      listEl.innerHTML = '';
+      closeArticle();
+      try {
+        const headers = {
+          'Authorization': 'token ' + token,
+          'Accept': 'application/vnd.github+json'
+        };
+        const res = await fetch(
+          'https://api.github.com/repos/' + PRIV_OWNER + '/' + PRIV_REPO +
+          '/contents/' + PRIV_DIR + '?ref=' + PRIV_BRANCH,
+          { headers: headers }
+        );
+        if (res.status === 404) {
+          showStatus('私有仓库不存在或该 Token 无权访问，请重新解锁。', true);
+          return;
+        }
+        if (res.status === 401) {
+          showStatus('GitHub Token 已失效，请重新解锁。', true);
+          return;
+        }
+        if (!res.ok) {
+          showStatus('私有文章加载失败（' + res.status + '），请稍后重试。', true);
+          return;
+        }
+        const files = (await res.json())
+          .filter(function(item) { return item.type === 'file' && /\.md$/.test(item.name); })
+          .sort(function(a, b) { return a.name < b.name ? 1 : -1; });
+        if (files.length === 0) {
+          showStatus('暂无私有文章。');
+          return;
+        }
+        const entries = [];
+        for (const file of files) {
+          try {
+            const fr = await fetch(
+              'https://api.github.com/repos/' + PRIV_OWNER + '/' + PRIV_REPO +
+              '/contents/' + file.path + '?ref=' + PRIV_BRANCH,
+              { headers: Object.assign({}, headers, { 'Accept': 'application/vnd.github.raw' }) }
+            );
+            if (!fr.ok) continue;
+            const text = await fr.text();
+            let title = file.name.replace(/\.md$/, '');
+            let date = '';
+            let excerpt = '';
+            let body = text;
+            const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+            if (m) {
+              body = m[2];
+              m[1].split('\n').forEach(function(line) {
+                const idx = line.indexOf(':');
+                if (idx === -1) return;
+                const key = line.slice(0, idx).trim();
+                const val = line.slice(idx + 1).trim().replace(/^["']|["']$/g, '');
+                if (key === 'title' && val) title = val;
+                if (key === 'date') date = val.slice(0, 10);
+                if (key === 'excerpt') excerpt = val;
+              });
+            }
+            entries.push({ title: title, date: date, excerpt: excerpt, body: body });
+          } catch (err) { /* 单个文件失败时跳过 */ }
+        }
+        if (entries.length === 0) {
+          showStatus('暂无私有文章。');
+          return;
+        }
+        entries.forEach(function(entry) {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'post-card is-button';
+          card.innerHTML =
+            '<span class="post-meta-top"><span class="post-tag">Private</span>' +
+            '<span class="post-date">' + (entry.date || '') + '</span></span>';
+          const h3 = document.createElement('h3');
+          h3.textContent = entry.title;
+          card.appendChild(h3);
+          const p = document.createElement('p');
+          p.className = 'post-excerpt';
+          p.textContent = entry.excerpt || '';
+          card.appendChild(p);
+          card.addEventListener('click', function() {
+            if (!articleEl) return;
+            articleTitleEl.textContent = entry.title;
+            if (articleBodyEl) {
+              articleBodyEl.innerHTML = (typeof marked !== 'undefined')
+                ? window.marked.parse(entry.body || '')
+                : '<pre>' + (entry.body || '').replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre>';
+            }
+            articleEl.hidden = false;
+            articleEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+          listEl.appendChild(card);
+        });
+        showStatus('');
+        listEl.hidden = false;
+      } catch (err) {
+        showStatus('网络错误，无法加载私有文章：' + err.message, true);
+      }
+    };
+
+    const revealPrivate = function(token) {
+      gate.classList.add('is-unlocked');
+      if (gateForm) gateForm.hidden = true;
+      if (unlockedBar) unlockedBar.hidden = false;
+      if (gateError) gateError.hidden = true;
+      loadPrivatePosts(token);
+    };
+
+    // 刷新页面后恢复解锁态：flag 与 token 同时存在才恢复，否则要求重新输入
+    (function restoreUnlock() {
+      if (sessionStorage.getItem(gateStorageKey) === '1') {
+        const token = sessionStorage.getItem(tokenStorageKey);
+        if (token) {
+          revealPrivate(token);
+        } else {
+          sessionStorage.removeItem(gateStorageKey);
+        }
+      }
+    })();
 
     const showGateError = function(text) {
       if (gateError) {
@@ -410,7 +555,8 @@ document.addEventListener('DOMContentLoaded', function() {
             const info = await res.json();
             if (info && info.login === OWNER_LOGIN) {
               sessionStorage.setItem(gateStorageKey, '1');
-              revealPrivate();
+              sessionStorage.setItem(tokenStorageKey, value);
+              revealPrivate(value);
               return;
             }
             showGateError('该 GitHub Token 不属于本账号（' + OWNER_LOGIN + '），请重试。');
@@ -428,7 +574,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (lockButton) {
       lockButton.addEventListener('click', function() {
-        sessionStorage.removeItem(gateStorageKey);
         concealPrivate();
       });
     }

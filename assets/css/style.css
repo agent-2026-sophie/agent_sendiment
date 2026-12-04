@@ -1952,3 +1952,64 @@ body.is-search-open {
   border-color: var(--accent-color);
   color: var(--text-main);
 }
+
+/* Private 动态列表与文章面板 */
+button.post-card.is-button {
+  font: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  color: var(--text-main);
+}
+
+.private-status {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  margin: 0.4rem 0 0;
+}
+
+.private-status.is-error {
+  color: #b91c1c;
+}
+
+.private-article {
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-alt);
+  padding: 1.4rem 1.6rem;
+  margin: 1.6rem 0 4rem;
+}
+
+.private-article-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 0.8rem;
+  margin-bottom: 1.2rem;
+}
+
+.private-article-head h2 {
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--primary-color);
+  margin: 0;
+}
+
+.private-article-close {
+  border: 1px solid var(--border-color);
+  background: #fff;
+  color: var(--text-muted);
+  padding: 0.3rem 0.85rem;
+  font-size: 0.8rem;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.private-article-close:hover {
+  border-color: var(--accent-color);
+  color: var(--text-main);
+}

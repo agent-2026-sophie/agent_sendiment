@@ -35,9 +35,6 @@ collections:
   evals_posts:
     output: true
     permalink: /evals/:name/
-  private_posts:
-    output: true
-    permalink: /private/:name/
 
 defaults:
   - scope:
@@ -58,14 +55,7 @@ defaults:
     values:
       layout: post
       category: Evaluation
-  - scope:
-      path: ""
-      type: private_posts
-    values:
-      layout: post
-      category: Private
-      private: true
-      noindex: true
-      sitemap: false
 
-# Private 模块通过 GitHub Token（校验 login 为 agent-2026-sophie）解锁，见 _includes/private_gate.html 与 assets/js/main.js
+# Private 模块：文章存放在独立私有仓库 agent_sendiment_private（posts/ 目录），
+# 页面解锁（GitHub Token 校验 login 为 agent-2026-sophie）后经 Contents API 拉取渲染，
+# 见 _layouts/private.html、_includes/private_gate.html 与 assets/js/main.js；公开仓库不含任何私有内容。
