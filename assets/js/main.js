@@ -385,14 +385,62 @@ document.addEventListener('DOMContentLoaded', function() {
       statusEl.classList.toggle('is-error', !!isError);
     };
 
-    const closeArticle = function() {
+    const entries = [];
+    const contentColumn = document.querySelector('.content-column');
+    const articleDateEl = document.querySelector('[data-private-article-date]');
+    const articleAuthorEl = document.querySelector('[data-private-article-author]');
+
+    const renderListView = function() {
       if (articleEl) articleEl.hidden = true;
       if (articleTitleEl) articleTitleEl.textContent = '';
+      if (articleDateEl) articleDateEl.textContent = '';
+      if (articleAuthorEl) articleAuthorEl.textContent = '';
       if (articleBodyEl) articleBodyEl.innerHTML = '';
+      if (contentColumn) contentColumn.classList.remove('is-article-mode');
     };
 
+    const renderArticle = function(entry) {
+      if (!articleEl) return;
+      if (articleTitleEl) articleTitleEl.textContent = entry.title;
+      if (articleDateEl) articleDateEl.textContent = entry.date || (entry.slug || '').slice(0, 10);
+      if (articleAuthorEl) {
+        articleAuthorEl.textContent = entry.author || '';
+        articleAuthorEl.hidden = !entry.author;
+        const sep = articleEl.querySelector('.post-meta-separator');
+        if (sep) sep.hidden = !entry.author;
+      }
+      if (articleBodyEl) {
+        articleBodyEl.innerHTML = (typeof marked !== 'undefined')
+          ? window.marked.parse(entry.body || '')
+          : '<pre>' + (entry.body || '').replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre>';
+      }
+      if (contentColumn) contentColumn.classList.add('is-article-mode');
+      articleEl.hidden = false;
+      window.scrollTo(0, 0);
+    };
+
+    // hash 驱动视图：#post=<slug> 全屏展示单篇文章，否则回到列表
+    const applyHashFromUrl = function() {
+      const m = location.hash.match(/^#post=(.+)$/);
+      if (m) {
+        const slug = decodeURIComponent(m[1]);
+        const entry = entries.find(function(e) { return e.slug === slug; });
+        if (entry) { renderArticle(entry); return; }
+      }
+      renderListView();
+    };
+
+    window.addEventListener('hashchange', function() {
+      if (entries.length > 0) applyHashFromUrl();
+    });
+
     if (articleCloseEl) {
-      articleCloseEl.addEventListener('click', closeArticle);
+      articleCloseEl.addEventListener('click', function() {
+        if (location.hash) {
+          history.replaceState(null, '', location.pathname + location.search);
+        }
+        renderListView();
+      });
     }
 
     const concealPrivate = function() {
@@ -404,7 +452,7 @@ document.addEventListener('DOMContentLoaded', function() {
       sessionStorage.removeItem(tokenStorageKey);
       if (listEl) { listEl.hidden = true; listEl.innerHTML = ''; }
       showStatus('');
-      closeArticle();
+      renderListView();
     };
 
     // 拉取私有仓库文章目录并渲染卡片
@@ -413,7 +461,8 @@ document.addEventListener('DOMContentLoaded', function() {
       showStatus('私有文章加载中…');
       listEl.hidden = true;
       listEl.innerHTML = '';
-      closeArticle();
+      entries.length = 0;
+      renderListView();
       try {
         const headers = {
           'Authorization': 'token ' + token,
@@ -443,7 +492,6 @@ document.addEventListener('DOMContentLoaded', function() {
           showStatus('暂无私有文章。');
           return;
         }
-        const entries = [];
         for (const file of files) {
           try {
             const fr = await fetch(
@@ -456,6 +504,7 @@ document.addEventListener('DOMContentLoaded', function() {
             let title = file.name.replace(/\.md$/, '');
             let date = '';
             let excerpt = '';
+            let author = '';
             let body = text;
             const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
             if (m) {
@@ -468,9 +517,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (key === 'title' && val) title = val;
                 if (key === 'date') date = val.slice(0, 10);
                 if (key === 'excerpt') excerpt = val;
+                if (key === 'author') author = val;
               });
             }
-            entries.push({ title: title, date: date, excerpt: excerpt, body: body });
+            entries.push({
+              title: title, date: date, excerpt: excerpt, author: author, body: body,
+              slug: file.name.replace(/\.md$/, '')
+            });
           } catch (err) { /* 单个文件失败时跳过 */ }
         }
         if (entries.length === 0) {
@@ -492,20 +545,14 @@ document.addEventListener('DOMContentLoaded', function() {
           p.textContent = entry.excerpt || '';
           card.appendChild(p);
           card.addEventListener('click', function() {
-            if (!articleEl) return;
-            articleTitleEl.textContent = entry.title;
-            if (articleBodyEl) {
-              articleBodyEl.innerHTML = (typeof marked !== 'undefined')
-                ? window.marked.parse(entry.body || '')
-                : '<pre>' + (entry.body || '').replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre>';
-            }
-            articleEl.hidden = false;
-            articleEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            location.hash = 'post=' + encodeURIComponent(entry.slug);
           });
           listEl.appendChild(card);
         });
         showStatus('');
         listEl.hidden = false;
+        // 支持刷新后通过 #post=<slug> 直达文章
+        applyHashFromUrl();
       } catch (err) {
         showStatus('网络错误，无法加载私有文章：' + err.message, true);
       }

@@ -1973,40 +1973,33 @@ button.post-card.is-button {
   color: #b91c1c;
 }
 
+/* 文章模式：隐藏列表视图，全屏展示单篇文章（对齐 public 文章页排版） */
+.content-column.is-article-mode .page-intro,
+.content-column.is-article-mode [data-private-gate],
+.content-column.is-article-mode [data-private-status],
+.content-column.is-article-mode .posts-grid {
+  display: none;
+}
+
 .private-article {
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  background: var(--bg-alt);
-  padding: 1.4rem 1.6rem;
-  margin: 1.6rem 0 4rem;
-}
-
-.private-article-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  border-bottom: 1px solid var(--border-color);
-  padding-bottom: 0.8rem;
-  margin-bottom: 1.2rem;
-}
-
-.private-article-head h2 {
-  font-size: 1.2rem;
-  font-weight: 600;
-  color: var(--primary-color);
-  margin: 0;
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 0 1rem 2rem;
 }
 
 .private-article-close {
+  display: inline-flex;
+  align-items: center;
   border: 1px solid var(--border-color);
   background: #fff;
   color: var(--text-muted);
-  padding: 0.3rem 0.85rem;
-  font-size: 0.8rem;
+  padding: 0.35rem 0.95rem;
+  font-size: 0.82rem;
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
+  margin-bottom: 1.6rem;
+  border-radius: 4px;
 }
 
 .private-article-close:hover {

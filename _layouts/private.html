@@ -17,10 +17,18 @@ layout: default
     <p class="private-status" data-private-status hidden></p>
     <section class="posts-grid" data-private-list hidden></section>
     <section class="private-article" data-private-article hidden>
-      <div class="private-article-head">
-        <h2 data-private-article-title></h2>
-        <button type="button" class="private-article-close" data-private-article-close>收起</button>
-      </div>
+      <button type="button" class="private-article-close" data-private-article-close>← 返回列表</button>
+      <header class="post-header">
+        <div class="post-header-tag">
+          <span class="post-tag">Private</span>
+        </div>
+        <h1 class="post-title" data-private-article-title></h1>
+        <div class="post-meta-line">
+          <time data-private-article-date></time>
+          <span class="post-meta-separator">|</span>
+          <span data-private-article-author></span>
+        </div>
+      </header>
       <div class="post-content" data-private-article-body></div>
     </section>
   </main>
