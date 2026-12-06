@@ -130,7 +130,8 @@ sitemap: false
         <span class="writer-target" data-target-path></span>
         <div class="writer-publish-actions">
           <span class="writer-draft-status" data-draft-status hidden></span>
-          <button type="button" class="writer-btn-ghost" data-clear-draft>清空草稿</button>
+          <button type="button" class="writer-btn-ghost" data-clear-draft>清空本地草稿</button>
+          <button type="button" class="writer-btn-ghost" data-save-draft>暂存草稿</button>
           <button type="button" class="writer-btn" data-publish>发布</button>
         </div>
       </div>
@@ -140,6 +141,14 @@ sitemap: false
 
     <!-- 管理面板 -->
     <div data-panel="manage" hidden>
+      <div class="writer-draft-box">
+        <h3 class="writer-section-title">草稿箱</h3>
+        <p class="writer-hint">暂存的草稿保存在仓库中：Public 草稿在本仓库 <code>_drafts/</code> 目录（不会被构建发布），Private 草稿在私有仓库 <code>drafts/</code> 目录。点击「编辑」载入草稿继续修改，点撰写面板的「发布」会发布正式文章并自动删除草稿文件。</p>
+        <p class="writer-hint" data-draft-hint hidden></p>
+        <ul class="writer-post-list" data-draft-list hidden></ul>
+      </div>
+
+      <h3 class="writer-section-title">已发布文章</h3>
       <p class="writer-hint">点击「编辑」将文章载入撰写面板修改后重新发布；「删除」会移除该文件并触发重新部署。私有文章保存在独立私有仓库（agent_sendiment_private）中，发布后即时生效。</p>
       <ul class="writer-post-list">
         {% for post in all_posts %}
@@ -250,6 +259,7 @@ sitemap: false
     authSection.hidden = true;
     editorSection.hidden = false;
     loadPrivatePostList();
+    loadDraftList();
   }
 
   // Setup
@@ -328,7 +338,7 @@ sitemap: false
   const editPathLabel = $('[data-edit-path]');
   const manageMsg = $('[data-manage-msg]');
 
-  // editing state: null = create mode; otherwise { path, sha }
+  // editing state: null = create mode; otherwise { path, sha, isDraft }
   let editing = null;
 
   // 默认日期 = 本地时区当天（toISOString 按 UTC 取日期，在 0-8 点会差一天）
@@ -386,9 +396,27 @@ sitemap: false
     return `_${cat}_posts/${y}/${m}/${date}-${slug}.md`;
   }
 
+  function buildDraftPath() {
+    // 草稿目录：public 用 _drafts/（Jekyll 默认不构建下划线目录，不会被发布）
+    // private 用私有仓库 drafts/（站点私有列表只拉 posts/ 目录，草稿不会展示）
+    const cat = fieldCategory.value;
+    const date = fieldDate.value;
+    const slug = normalizeSlug(fieldSlug.value);
+    if (!date || !slug) return null;
+    if (cat === 'private') return `drafts/${date}-${slug}.md`;
+    return `_drafts/${date}-${slug}.md`;
+  }
+
   function updateTargetPath() {
+    if (editing && editing.isDraft) {
+      const formal = buildPath();
+      targetPath.textContent = formal
+        ? '发布时将写入：' + repoLabelFor(formal) + formal + '（并删除草稿文件）'
+        : '请填写日期与 slug';
+      return;
+    }
     const path = buildPath();
-    const repoLabel = path && path.indexOf('posts/') === 0 ? PRIV_REPO_NAME + '/' : '';
+    const repoLabel = path ? repoLabelFor(path) : '';
     if (editing) {
       if (path && path !== editing.path) {
         targetPath.textContent = '将重命名为：' + repoLabel + path + '（删除原文件）';
@@ -401,24 +429,27 @@ sitemap: false
   }
   updateTargetPath();
 
-  function buildMarkdown() {
+  function buildMarkdown(isDraft) {
     const cat = fieldCategory.value;
     const tagList = fieldTags.value
       .split(',')
       .map((t) => t.trim())
       .filter(Boolean);
     if (tagList.length === 0) tagList.push(categoryMap[cat]);
-    const fm = [
+    const fmLines = [
       '---',
       'title: ' + (fieldTitle.value.trim() || 'TODO'),
       'date: ' + fieldDate.value,
       'author: Sophie',
       'tags: [' + tagList.join(', ') + ']',
-      'excerpt: ' + (fieldExcerpt.value.trim() || 'TODO'),
-      '---',
-      ''
-    ].join('\n');
-    return fm + (fieldContent.value || '') + '\n';
+      'excerpt: ' + (fieldExcerpt.value.trim() || 'TODO')
+    ];
+    if (isDraft) {
+      // 草稿目录扁平不含栏目信息，写入 category 便于载入时还原（public 草稿在 _drafts/ 中）
+      fmLines.push('category: ' + categoryMap[cat]);
+    }
+    fmLines.push('---', '');
+    return fmLines.join('\n') + (fieldContent.value || '') + '\n';
   }
 
   function utf8ToB64(str) {
@@ -448,9 +479,18 @@ sitemap: false
     };
   }
 
+  function isPrivatePath(path) {
+    // posts/（私有正式文章）与 drafts（私有草稿目录，含裸目录名）都属于私有仓库
+    return path.indexOf('posts/') === 0 || path === 'drafts' || path.indexOf('drafts/') === 0;
+  }
+
+  function repoLabelFor(path) {
+    return isPrivatePath(path) ? PRIV_REPO_NAME + '/' : '';
+  }
+
   function contentsUrl(path) {
-    // posts/ 前缀的路径属于私有仓库，其余走本站公开仓库
-    const repo = path.indexOf('posts/') === 0 ? PRIV_REPO_NAME : REPO_NAME;
+    // posts/ 与 drafts/ 前缀的路径属于私有仓库，其余走本站公开仓库
+    const repo = isPrivatePath(path) ? PRIV_REPO_NAME : REPO_NAME;
     return `https://api.github.com/repos/${REPO_OWNER}/${repo}/contents/${path}`;
   }
 
@@ -476,11 +516,12 @@ sitemap: false
   }
 
   // ---------- Edit / Delete ----------
-  function setEditingMode(path, sha) {
-    editing = { path: path, sha: sha };
+  // editing: null = 新建模式；{ path, sha, isDraft } = 编辑已发布文章（isDraft 为 false）或草稿（为 true）
+  function setEditingMode(path, sha, isDraft) {
+    editing = { path: path, sha: sha, isDraft: !!isDraft };
     editBanner.hidden = false;
-    editPathLabel.textContent = path;
-    publishBtn.textContent = '更新';
+    editPathLabel.textContent = (editing.isDraft ? '[草稿] ' : '') + path;
+    publishBtn.textContent = editing.isDraft ? '发布' : '更新';
     slugEditedManually = true;
     updateTargetPath();
   }
@@ -509,7 +550,8 @@ sitemap: false
       body = m[2];
     }
 
-    fieldCategory.value = categoryToKey[category] || 'llm';
+    // 栏目优先用调用方传入值；草稿（无目录信息）回退到 front-matter 里暂存的 category
+    fieldCategory.value = (categoryToKey[category] || categoryToKey[fm.category] || 'llm');
     if (fm.date) fieldDate.value = fm.date.slice(0, 10);
     fieldTitle.value = (fm.title || '').replace(/^["']|["']$/g, '');
     fieldExcerpt.value = (fm.excerpt || '').replace(/^["']|["']$/g, '');
@@ -545,7 +587,7 @@ sitemap: false
       const data = await res.json();
       const text = b64ToUtf8(data.content);
       loadIntoForm(path, category, text);
-      setEditingMode(path, data.sha);
+      setEditingMode(path, data.sha, false);
       publishMsg.hidden = true;
       switchToCompose();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -723,6 +765,7 @@ sitemap: false
 
   publishBtn.addEventListener('click', async function () {
     if (!activeToken) return showPublishMsg('请先解锁。', true);
+    if (editing && editing.isDraft) return publishFromDraft();
     const path = buildPath();
     if (!path) return showPublishMsg('请填写有效的日期和英文 slug。', true);
     if (!fieldTitle.value.trim()) return showPublishMsg('请填写标题。', true);
@@ -742,7 +785,7 @@ sitemap: false
           headers,
           body: JSON.stringify({
             message: 'update post: ' + fieldTitle.value.trim(),
-            content: utf8ToB64(buildMarkdown()),
+            content: utf8ToB64(buildMarkdown(false)),
             sha: editing.sha,
             branch: BRANCH
           })
@@ -774,7 +817,7 @@ sitemap: false
         headers,
         body: JSON.stringify({
           message: (editing ? 'rename post: ' : 'post: ') + fieldTitle.value.trim(),
-          content: utf8ToB64(buildMarkdown()),
+          content: utf8ToB64(buildMarkdown(false)),
           branch: BRANCH
         })
       });
@@ -825,6 +868,337 @@ sitemap: false
       btn.disabled = false;
       btn.textContent = originalLabel;
     }
+  });
+
+  // ---------- 草稿暂存 / 从草稿发布 ----------
+  const saveDraftBtn = $('[data-save-draft]');
+
+  function commitLinkHtml(data) {
+    const url = data && data.commit && data.commit.html_url;
+    return url ? ' <a href="' + url + '" target="_blank" rel="noopener">查看提交</a>' : '';
+  }
+
+  // 暂存草稿：写入 drafts/（私有）或 _drafts/（公开）；已存在则带 sha 原地更新
+  async function handleSaveDraft() {
+    if (!activeToken) return showPublishMsg('请先解锁。', true);
+    const draftPath = buildDraftPath();
+    if (!draftPath) return showPublishMsg('请填写有效的日期和英文 slug，再暂存草稿。', true);
+
+    saveDraftBtn.disabled = true;
+    saveDraftBtn.textContent = '暂存中…';
+    const headers = apiHeaders();
+
+    try {
+      let sha = null;
+      const getRes = await fetch(contentsUrl(draftPath) + '?ref=' + BRANCH, { headers, cache: 'no-store' });
+      if (getRes.ok) sha = (await getRes.json()).sha;
+
+      const putRes = await fetch(contentsUrl(draftPath), {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          message: (sha ? 'update draft: ' : 'save draft: ') + (fieldTitle.value.trim() || draftPath.split('/').pop()),
+          content: utf8ToB64(buildMarkdown(true)),
+          branch: BRANCH,
+          sha: sha || undefined
+        })
+      });
+      if (!putRes.ok) {
+        const err = await putRes.json().catch(() => ({}));
+        showPublishMsg('暂存失败（' + putRes.status + '）：' + (err.message || '未知错误'), true);
+        return;
+      }
+      const putData = await putRes.json();
+      const newSha = putData.content && putData.content.sha;
+
+      // 草稿态下改了 slug/日期导致路径变化：删除旧草稿文件
+      if (editing && editing.isDraft && editing.path !== draftPath && editing.sha) {
+        await fetch(contentsUrl(editing.path), {
+          method: 'DELETE',
+          headers,
+          body: JSON.stringify({
+            message: 'remove old draft: ' + editing.path,
+            sha: editing.sha,
+            branch: BRANCH
+          })
+        }).catch(() => {});
+      }
+
+      setEditingMode(draftPath, newSha, true);
+      showPublishMsg('草稿已暂存到 ' + repoLabelFor(draftPath) + draftPath +
+        '，可继续修改后再次暂存，或在「管理文章」的草稿箱中查看。' + commitLinkHtml(putData));
+      // GitHub 目录列举接口对刚提交的 commit 有秒级传播延迟，延迟刷新避免拉到旧列表
+      window.setTimeout(loadDraftList, 2000);
+    } catch (e) {
+      showPublishMsg('网络错误：' + e.message, true);
+    } finally {
+      saveDraftBtn.disabled = false;
+      saveDraftBtn.textContent = '暂存草稿';
+    }
+  }
+
+  // 从草稿态点「发布」：写入正式路径（已存在则带 sha 覆盖更新），成功后删除草稿文件
+  async function publishFromDraft() {
+    const path = buildPath();
+    if (!path) { showPublishMsg('请填写有效的日期和英文 slug。', true); return; }
+    if (!fieldTitle.value.trim()) { showPublishMsg('请填写标题。', true); return; }
+
+    const draftPath = editing.path;
+    const draftSha = editing.sha;
+
+    publishBtn.disabled = true;
+    publishBtn.textContent = '发布中…';
+    const headers = apiHeaders();
+
+    try {
+      let existingSha = null;
+      const checkRes = await fetch(contentsUrl(path) + '?ref=' + BRANCH, { headers, cache: 'no-store' });
+      if (checkRes.status === 200) existingSha = (await checkRes.json()).sha;
+
+      const putRes = await fetch(contentsUrl(path), {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          message: (existingSha ? 'update post from draft: ' : 'post from draft: ') + fieldTitle.value.trim(),
+          content: utf8ToB64(buildMarkdown(false)),
+          branch: BRANCH,
+          sha: existingSha || undefined
+        })
+      });
+      if (!putRes.ok) {
+        const err = await putRes.json().catch(() => ({}));
+        showPublishMsg('发布失败（' + putRes.status + '）：' + (err.message || '未知错误'), true);
+        return;
+      }
+      const putData = await putRes.json();
+
+      // 删除草稿文件（失败不影响发布结果，仅提示）
+      let draftNote = '草稿文件已删除。';
+      try {
+        const delRes = await fetch(contentsUrl(draftPath), {
+          method: 'DELETE',
+          headers,
+          body: JSON.stringify({
+            message: 'remove draft after publish: ' + draftPath,
+            sha: draftSha,
+            branch: BRANCH
+          })
+        });
+        if (!delRes.ok) draftNote = '草稿文件删除失败，请稍后在草稿箱中手动删除。';
+      } catch (err) {
+        draftNote = '草稿文件删除失败，请稍后在草稿箱中手动删除。';
+      }
+
+      clearEditingMode();
+      fieldTitle.value = '';
+      fieldSlug.value = '';
+      fieldExcerpt.value = '';
+      fieldContent.value = '';
+      slugEditedManually = false;
+      updateTargetPath();
+      clearDraft(true);
+
+      showPublishMsg('草稿已发布！' + draftNote +
+        (path.indexOf('posts/') === 0
+          ? '私有仓库即时生效，刷新私有页即可见。'
+          : 'GitHub Actions 正在部署，约 1-2 分钟后生效。') +
+        commitLinkHtml(putData));
+      // 延迟刷新草稿箱，避开 GitHub 目录接口的传播延迟（草稿文件刚被删除）
+      window.setTimeout(loadDraftList, 2000);
+      if (fieldCategory.value === 'private') loadPrivatePostList();
+    } catch (e) {
+      showPublishMsg('网络错误：' + e.message, true);
+    } finally {
+      publishBtn.disabled = false;
+      publishBtn.textContent = '发布';
+    }
+  }
+
+  saveDraftBtn.addEventListener('click', handleSaveDraft);
+
+  // ---------- 草稿箱（管理面板，动态加载两个仓库的草稿目录） ----------
+  const draftList = $('[data-draft-list]');
+  const draftHint = $('[data-draft-hint]');
+
+  function addDraftItem(path, title, date, isPrivate) {
+    const li = document.createElement('li');
+    li.className = 'writer-post-item';
+    li.dataset.draftPath = path;
+    li.dataset.draftPrivate = isPrivate ? '1' : '0';
+
+    const meta = document.createElement('div');
+    meta.className = 'writer-post-meta';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'writer-post-title';
+    titleEl.textContent = title;
+    const subEl = document.createElement('span');
+    subEl.className = 'writer-post-sub';
+    subEl.textContent = (date || '') + ' · ' + (isPrivate ? 'Private 草稿' : 'Public 草稿');
+    meta.appendChild(titleEl);
+    meta.appendChild(subEl);
+
+    const actions = document.createElement('div');
+    actions.className = 'writer-post-actions';
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'writer-btn-ghost';
+    editBtn.textContent = '编辑';
+    editBtn.setAttribute('data-draft-edit', '');
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'writer-btn-danger';
+    delBtn.textContent = '删除';
+    delBtn.setAttribute('data-draft-delete', '');
+    actions.appendChild(editBtn);
+    actions.appendChild(delBtn);
+
+    li.appendChild(meta);
+    li.appendChild(actions);
+    draftList.appendChild(li);
+  }
+
+  async function loadDraftList() {
+    draftList.hidden = false;
+    draftHint.hidden = false;
+    draftHint.classList.remove('is-error');
+    draftHint.textContent = '草稿加载中…';
+    draftList.innerHTML = '';
+    const headers = apiHeaders();
+
+    // 返回文件数组；空数组 = 目录不存在或为空；null = 列举失败
+    // no-store：GitHub API 响应带 max-age=60 缓存头，刚提交的草稿可能命中旧 404 缓存
+    const listDir = async (dirPath) => {
+      try {
+        const res = await fetch(contentsUrl(dirPath) + '?ref=' + BRANCH, { headers, cache: 'no-store' });
+        if (res.status === 404) return [];
+        if (!res.ok) return null;
+        const arr = await res.json();
+        return Array.isArray(arr)
+          ? arr.filter((f) => f.type === 'file' && /\.md$/.test(f.name))
+          : [];
+      } catch (err) {
+        return null;
+      }
+    };
+
+    const [pubFiles, privFiles] = await Promise.all([listDir('_drafts'), listDir('drafts')]);
+    if (pubFiles === null && privFiles === null) {
+      draftHint.textContent = '草稿列表加载失败，请稍后重试。';
+      draftHint.classList.add('is-error');
+      return;
+    }
+    const files = [
+      ...(pubFiles || []).map((f) => ({ path: f.path, isPrivate: false })),
+      ...(privFiles || []).map((f) => ({ path: f.path, isPrivate: true }))
+    ];
+    if (files.length === 0) {
+      draftHint.textContent = '暂无暂存草稿。';
+      return;
+    }
+    for (const item of files) {
+      try {
+        const fr = await fetch(contentsUrl(item.path) + '?ref=' + BRANCH, { headers, cache: 'no-store' });
+        if (!fr.ok) continue;
+        const fd = await fr.json();
+        const text = b64ToUtf8(fd.content);
+        let title = item.path.split('/').pop().replace(/\.md$/, '');
+        let date = '';
+        const m = text.match(/^---\n([\s\S]*?)\n---/);
+        if (m) {
+          m[1].split('\n').forEach((line) => {
+            const idx = line.indexOf(':');
+            if (idx === -1) return;
+            const key = line.slice(0, idx).trim();
+            const val = line.slice(idx + 1).trim().replace(/^["']|["']$/g, '');
+            if (key === 'title' && val) title = val;
+            if (key === 'date') date = val.slice(0, 10);
+          });
+        }
+        addDraftItem(item.path, title, date, item.isPrivate);
+      } catch (err) {
+        // 单个草稿解析失败时跳过
+      }
+    }
+    draftHint.hidden = true;
+  }
+
+  async function handleDraftEdit(btn) {
+    if (!activeToken) return showManageMsg('请先解锁。', true);
+    const item = btn.closest('.writer-post-item');
+    const path = item.dataset.draftPath;
+    const isPrivate = item.dataset.draftPrivate === '1';
+    btn.disabled = true;
+    btn.textContent = '载入中…';
+    try {
+      const res = await fetch(contentsUrl(path) + '?ref=' + BRANCH, { headers: apiHeaders(), cache: 'no-store' });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showManageMsg('载入失败（' + res.status + '）：' + (err.message || '未知错误'), true);
+        return;
+      }
+      const data = await res.json();
+      const text = b64ToUtf8(data.content);
+      loadIntoForm(path, isPrivate ? 'Private' : '', text);
+      setEditingMode(path, data.sha, true);
+      publishMsg.hidden = true;
+      switchToCompose();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (e) {
+      showManageMsg('网络错误：' + e.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '编辑';
+    }
+  }
+
+  async function handleDraftDelete(btn) {
+    if (!activeToken) return showManageMsg('请先解锁。', true);
+    const item = btn.closest('.writer-post-item');
+    const path = item.dataset.draftPath;
+    const title = item.querySelector('.writer-post-title').textContent;
+    if (!confirm('确定删除草稿「' + title + '」吗？\n' + path + '\n此操作不可撤销。')) return;
+    btn.disabled = true;
+    btn.textContent = '删除中…';
+    try {
+      const getRes = await fetch(contentsUrl(path) + '?ref=' + BRANCH, { headers: apiHeaders(), cache: 'no-store' });
+      if (!getRes.ok) {
+        const err = await getRes.json().catch(() => ({}));
+        showManageMsg('删除失败，无法获取文件（' + getRes.status + '）：' + (err.message || ''), true);
+        return;
+      }
+      const fileData = await getRes.json();
+      const delRes = await fetch(contentsUrl(path), {
+        method: 'DELETE',
+        headers: apiHeaders(),
+        body: JSON.stringify({
+          message: 'delete draft: ' + path,
+          sha: fileData.sha,
+          branch: BRANCH
+        })
+      });
+      if (delRes.ok) {
+        item.classList.add('is-removed');
+        const actions = item.querySelector('.writer-post-actions');
+        if (actions) actions.innerHTML = '<span class="writer-removed-tag">已删除</span>';
+        showManageMsg('草稿已删除。');
+      } else {
+        const err = await delRes.json().catch(() => ({}));
+        showManageMsg('删除失败（' + delRes.status + '）：' + (err.message || '未知错误'), true);
+      }
+    } catch (e) {
+      showManageMsg('网络错误：' + e.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '删除';
+    }
+  }
+
+  // 草稿箱按钮属性与正式文章列表（data-edit-post/data-delete-post）不同，单独委托
+  draftList.addEventListener('click', function (e) {
+    const editBtn = e.target.closest('[data-draft-edit]');
+    if (editBtn) { handleDraftEdit(editBtn); return; }
+    const delBtn = e.target.closest('[data-draft-delete]');
+    if (delBtn) handleDraftDelete(delBtn);
   });
 
   // ---------- Markdown preview ----------
